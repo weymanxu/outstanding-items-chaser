@@ -8,6 +8,8 @@ from anthropic import Anthropic, AnthropicError
 from dotenv import load_dotenv
 from pydantic import BaseModel
 
+from checks import check_email
+
 MODEL = "claude-sonnet-5-6"
 
 INSTRUCTIONS = """
@@ -38,7 +40,8 @@ Facts:
 - Use an item's note when it helps, such as a date that was promised and missed. Notes are our own private
   notes. The person has not seen them, so never call one "your note" or quote it.
 - "blocking" is what the item is holding up. If it is null, say nothing about the item holding anything up.
-- If the items were asked for by different people, say who asked for each one.
+  Only mention what is held up next to the item itself, not in the opening sentence.
+- If the items were asked for by different people, say who asked for each one ("me" if it is the sender).
 - No placeholders such as "[name]", and no links, phone numbers or amounts of money.
 """
 
@@ -103,21 +106,40 @@ def ask_ai(client, messages):
     return response
 
 
-def write_email(client, email):
-    """Write the email for one person."""
+def write_email(client, email, all_items):
+    """Write the email for one person. If the checks find problems, let the AI try once more."""
     messages = [{"role": "user", "content": json.dumps(get_facts(email), indent=2)}]
-    draft = ask_ai(client, messages).parsed_output
-    return {"Subject": draft.subject, "Body": draft.body}
+    response = ask_ai(client, messages)
+    first = response.parsed_output
+    first_problems = check_email(email, first.subject, first.body, all_items)
+
+    final, problems = first, first_problems
+    if first_problems:
+        messages.append({"role": "assistant", "content": response.content})
+        messages.append({"role": "user", "content": "Fix these problems and write the email again:\n- " + "\n- ".join(first_problems)})
+        final = ask_ai(client, messages).parsed_output
+        problems = check_email(email, final.subject, final.body, all_items)
+
+    return {
+        "Person": email["Person"],
+        "Subject": final.subject,
+        "Body": final.body,
+        "Problems": problems,
+        # Keep the first try too, so the accuracy numbers are honest.
+        "First subject": first.subject,
+        "First body": first.body,
+        "First problems": first_problems,
+    }
 
 
-def write_emails(client, emails):
+def write_emails(client, emails, all_items):
     """Write several emails at the same time. If one fails, the others still come back."""
 
     def write_one(email):
         try:
-            return write_email(client, email)
+            return write_email(client, email, all_items)
         except (AnthropicError, RuntimeError, ValueError) as error:
-            return {"Error": str(error)}
+            return {"Person": email["Person"], "Error": str(error)}
 
     with ThreadPoolExecutor(max_workers=6) as pool:
         return list(pool.map(write_one, emails))

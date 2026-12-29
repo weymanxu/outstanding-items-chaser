@@ -62,10 +62,25 @@ def write_drafts(emails):
         st.error(str(error))
         return
     with st.spinner(f"Writing {len(emails)} email(s)..."):
-        results = write_emails(client, emails)
+        results = write_emails(client, emails, st.session_state["items"])
     for email, draft in zip(emails, results):
         st.session_state["drafts"][email["Person"]] = draft
     st.rerun()
+
+
+def show_check_results(draft):
+    """Say whether the email passed, and what the first try got wrong."""
+    if draft["Problems"]:
+        st.error("This email can't be approved until these are fixed:\n- " + "\n- ".join(draft["Problems"]))
+    elif draft["First problems"]:
+        st.success("Checks passed. The first try had problems, so the AI wrote it again.")
+    else:
+        st.success("Checks passed on the first try.")
+    if draft["First problems"]:
+        with st.expander("What the checks caught on the first try"):
+            for problem in draft["First problems"]:
+                st.write(f"- {problem}")
+            st.code(draft["First body"], language=None, wrap_lines=True)
 
 
 def show_email_card(email):
@@ -96,6 +111,7 @@ def show_email_card(email):
 
         st.write(f"**Subject:** {draft['Subject']}")
         st.code(draft["Body"], language=None, wrap_lines=True)
+        show_check_results(draft)
 
 
 def show_emails_tab(emails):
