@@ -1,6 +1,7 @@
 """The screen. Start it with: streamlit run app.py"""
 
 import json
+from datetime import datetime
 from io import BytesIO
 from pathlib import Path
 
@@ -18,7 +19,8 @@ STAGE_COLOURS = {"Friendly": "green", "Firm": "orange", "Escalate": "red", "Wait
 # Streamlit runs this whole file again after every click. st.session_state is what it remembers in between:
 #   items, contacts, settings   what was in the Excel file, plus changes made on the screen
 #   drafts                      the written emails, by person
-#   original, file name         the file as it was loaded, used to save a copy
+#   original, file name         the file as it was loaded
+#   copy                        where changes are saved. Each load gets a new copy, so older ones are kept
 memory = st.session_state
 
 
@@ -34,6 +36,7 @@ def load(name, data):
         return
     memory["items"], memory["contacts"], memory["settings"] = items, contacts, settings
     memory["original"], memory["file name"] = data, name
+    memory["copy"] = OUTPUT_FOLDER / f"{Path(name).stem} {datetime.now():%Y-%m-%d %H%M%S}.xlsx"
     memory["drafts"] = {}
 
 
@@ -48,7 +51,7 @@ def save():
                 draft["Status"], draft["Subject"], draft["Body"],
             ])
     try:
-        rules.save_copy(memory["original"], memory["items"], rows, OUTPUT_FOLDER / memory["file name"])
+        rules.save_copy(memory["original"], memory["items"], rows, memory["copy"])
     except PermissionError:
         memory["message"] = "Not saved. Close the copy in the output folder if it is open in Excel, then try again."
 
@@ -299,6 +302,7 @@ emails = rules.plan_emails(items, memory["contacts"])
 flags = rules.find_flags(items, emails, memory["contacts"])
 overdue_items = [item for item in items if item["Days overdue"] > 0]
 
+st.sidebar.caption(f"Changes are saved to output/{memory['copy'].name}")
 st.caption(f"{memory['file name']} | Today is {format_date(memory['settings']['Today'])} (from the Settings tab)")
 numbers = st.columns(4)
 numbers[0].metric("Items overdue", len(overdue_items))
