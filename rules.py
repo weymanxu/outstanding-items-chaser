@@ -1,5 +1,7 @@
 """Loads the Excel file, decides what is overdue and at which stage. No AI here."""
 
+from io import BytesIO
+
 from openpyxl import load_workbook
 
 # The stages that get an email, from lowest to highest.
@@ -59,6 +61,14 @@ def add_stages(items, settings):
         item["Stage"] = get_stage(item, settings)
 
 
+def has_date_question(item):
+    """True if the item was due before it was requested, and nobody has confirmed the date yet."""
+    due, requested = item["Date due"], item["Date requested"]
+    if due is None or requested is None or item.get("Date confirmed"):
+        return False
+    return due < requested
+
+
 def plan_email(person, items, contacts):
     """Decide the stage, To, From and CC for one person's email."""
     stage = max((item["Stage"] for item in items), key=EMAIL_STAGES.index)
@@ -92,7 +102,7 @@ def plan_emails(items, contacts):
     """One email per person, listing only the items that need a reminder now."""
     items_by_person = {}
     for item in items:
-        if item["Stage"] in EMAIL_STAGES:
+        if item["Stage"] in EMAIL_STAGES and not item.get("Left out"):
             items_by_person.setdefault(item["Owed by"], []).append(item)
     return [plan_email(person, theirs, contacts) for person, theirs in items_by_person.items()]
 
@@ -108,10 +118,9 @@ def find_flags(items, emails, contacts):
         if item["Status"] != "Open":
             continue
         person, item_id = item["Owed by"], item["Item ID"]
-        due, requested = item["Date due"], item["Date requested"]
-        if due is None:
+        if item["Date due"] is None:
             add_flag(person, item_id, "Add a due date")
-        elif requested is not None and due < requested:
+        elif has_date_question(item):
             add_flag(person, item_id, "Due before it was requested. Confirm the date")
         if item["Reminders sent"] and item["Last reminder"] is None:
             add_flag(person, item_id, "Reminders were sent, but the last reminder date is missing")
@@ -128,3 +137,26 @@ def find_flags(items, emails, contacts):
             add_flag(person, None, f"Items requested by different people. Signed by {email['From']}, CC {others}")
 
     return flags
+
+
+def save_copy(original, items, emails, path):
+    """Save the changes to a new Excel file. original is the loaded file's bytes, which never change."""
+    workbook = load_workbook(BytesIO(original))
+    sheet = workbook["Register"]
+    columns = {cell.value: cell.column for cell in sheet[1]}
+    items_by_id = {item["Item ID"]: item for item in items}
+    for row in range(2, sheet.max_row + 1):
+        item = items_by_id.get(sheet.cell(row, columns["Item ID"]).value)
+        if item:
+            sheet.cell(row, columns["Status"]).value = item["Status"]
+            sheet.cell(row, columns["Date received"]).value = item["Date received"]
+
+    if "Emails" in workbook.sheetnames:
+        del workbook["Emails"]
+    email_sheet = workbook.create_sheet("Emails")
+    email_sheet.append(["Person", "To", "CC", "From", "Status", "Subject", "Body"])
+    for email in emails:
+        email_sheet.append(email)
+
+    path.parent.mkdir(exist_ok=True)
+    workbook.save(path)
