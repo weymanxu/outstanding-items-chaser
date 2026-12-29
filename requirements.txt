@@ -1,3 +1,6 @@
 openpyxl
 pytest
 streamlit
+anthropic
+pydantic
+python-dotenv

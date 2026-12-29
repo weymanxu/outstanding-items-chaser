@@ -5,13 +5,10 @@ from pathlib import Path
 import streamlit as st
 
 import rules
+from emails import format_date, get_client, write_emails
 
 SAMPLE_FILE = Path(__file__).parent / "data" / "Project 1 sample data.xlsx"
 STAGE_COLOURS = {"Friendly": "green", "Firm": "orange", "Escalate": "red", "Wait": "gray"}
-
-
-def show_date(date):
-    return f"{date:%b} {date.day}, {date.year}"
 
 
 def load(file):
@@ -25,11 +22,12 @@ def load(file):
     st.session_state["items"] = items
     st.session_state["contacts"] = contacts
     st.session_state["settings"] = settings
+    st.session_state["drafts"] = {}  # the written emails, by person
 
 
 def show_item_row(item, other_column):
     """One line of the overdue list."""
-    details = f"{item[other_column]} | Due {show_date(item['Date due'])}"
+    details = f"{item[other_column]} | Due {format_date(item['Date due'])}"
     if item["Blocking"]:
         details += f" | Blocking: {item['Blocking']}"
     columns = st.columns([6, 1.5, 1.5], vertical_alignment="center")
@@ -54,6 +52,59 @@ def show_overdue_tab(items):
             st.subheader(f"{name}: {len(group)} overdue")
             for item in sorted(group, key=lambda item: -item["Days overdue"]):
                 show_item_row(item, other_column)
+
+
+def write_drafts(emails):
+    """Ask the AI for these emails and remember them."""
+    try:
+        client = get_client()
+    except RuntimeError as error:
+        st.error(str(error))
+        return
+    with st.spinner(f"Writing {len(emails)} email(s)..."):
+        results = write_emails(client, emails)
+    for email, draft in zip(emails, results):
+        st.session_state["drafts"][email["Person"]] = draft
+    st.rerun()
+
+
+def show_email_card(email):
+    """One person's email: who it goes to, what it covers, and the text."""
+    person = email["Person"]
+    draft = st.session_state["drafts"].get(person)
+
+    with st.container(border=True):
+        heading, stage = st.columns([6, 1.5], vertical_alignment="center")
+        heading.subheader(f"{person}, {email['Organisation']}")
+        stage.badge(email["Stage"], color=STAGE_COLOURS[email["Stage"]])
+        st.write(f"**To:** {email['To'] or 'No email address'}  \n**CC:** {', '.join(email['CC']) or 'Nobody'}  \n**From:** {email['From']}")
+        for item in email["Items"]:
+            st.caption(f"{item['Item ID']} {item['Item']} | Due {format_date(item['Date due'])} | {item['Days overdue']} days overdue")
+
+        if not email["To"]:
+            st.error("No email address. Call instead.")
+            return
+        if draft is None:
+            if st.button("Write email", key=f"write {person}"):
+                write_drafts([email])
+            return
+        if "Error" in draft:
+            st.error(f"The email could not be written. {draft['Error']}")
+            if st.button("Try again", key=f"retry {person}"):
+                write_drafts([email])
+            return
+
+        st.write(f"**Subject:** {draft['Subject']}")
+        st.code(draft["Body"], language=None, wrap_lines=True)
+
+
+def show_emails_tab(emails):
+    drafts = st.session_state["drafts"]
+    not_written = [email for email in emails if email["To"] and email["Person"] not in drafts]
+    if not_written and st.button(f"Write {len(not_written)} email(s)", type="primary"):
+        write_drafts(not_written)
+    for email in sorted(emails, key=lambda email: -rules.EMAIL_STAGES.index(email["Stage"])):
+        show_email_card(email)
 
 
 def show_flags_tab(flags):
@@ -83,7 +134,7 @@ settings = st.session_state["settings"]
 emails = rules.plan_emails(items, contacts)
 flags = rules.find_flags(items, emails, contacts)
 
-st.caption(f"Today is {show_date(settings['Today'])} (from the Settings tab)")
+st.caption(f"Today is {format_date(settings['Today'])} (from the Settings tab)")
 overdue_items = [item for item in items if item["Days overdue"] > 0]
 numbers = st.columns(4)
 numbers[0].metric("Items overdue", len(overdue_items))
@@ -91,8 +142,10 @@ numbers[1].metric("People overdue", len({item["Owed by"] for item in overdue_ite
 numbers[2].metric("Reminders due", len(emails))
 numbers[3].metric("Needs a person", len(flags))
 
-overdue_tab, flags_tab = st.tabs(["Overdue", "Needs a person"])
+overdue_tab, emails_tab, flags_tab = st.tabs(["Overdue", "Emails", "Needs a person"])
 with overdue_tab:
     show_overdue_tab(items)
+with emails_tab:
+    show_emails_tab(emails)
 with flags_tab:
     show_flags_tab(flags)
