@@ -79,8 +79,9 @@ What these numbers do and don't mean:
 - The planted emails have mistakes **we put in on purpose**. In this measurement the AI made no mistake for the checks
   to catch.
 - The instructions to the AI were written using this same sample file, so other files could do worse.
-- Reading the emails by eye while building found two slips the checks can't see. One called our private note "your
-  note", which we fixed in the instructions. One had a muddled sentence.
+- The checks can't see grammar or meaning. Reading the emails by eye while building found incomplete sentences, "is"
+  where it should be "are", a muddled sentence, and one that called our private note "your note". We fixed the
+  instructions, measured again, and found none of these in the 39 emails counted above.
 
 ## What doesn't work yet
 

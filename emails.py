@@ -26,12 +26,22 @@ a consultant or lawyer. For our own team (party type "Internal"), be short and i
 
 Layout:
 - Start with "Hi" and their first name, or "Dear" and their full name if a formal tone fits better.
-- Write each item's name exactly as given, followed straight away by its due date, like this:
-  Some item name (due Dec 7, 2026)
+- Write each item's name exactly as given, followed straight away by its due date in brackets, as part of a full
+  sentence.
 - If there are several items, put each one on its own line, starting with "- ". Keep everything about an item
   on its line.
 - End with the full name in "from" on the last line, and nothing after it.
 - Plain text only. Keep it short.
+
+Grammar:
+- Every sentence in the body must be complete, with a subject and a main verb, including each line that starts with
+  "- ". Never leave an item's name as a line on its own, or follow it with only "which is ...".
+  Openings count too: write "This is a quick reminder that ...", not "Just a quick reminder that ...".
+- The verb and any pronoun must match the main noun in the item's name: "are" and "they" if it is plural, "is" and "it"
+  if it is singular. The main noun is what is owed, not a word that describes it. For example:
+  Window shop drawings, north side (due Dec 7, 2026) are holding up the window order.
+  Reply to the fire department's questions (due Dec 7, 2026) is holding up the occupancy permit.
+- Read the email through before you answer, and fix any sentence that is incomplete or doesn't agree.
 
 Facts:
 - Use only the facts given. Never invent a fact, reason, deadline, phone number, link or past conversation.
@@ -41,7 +51,9 @@ Facts:
   notes. The person has not seen them, so never call one "your note" or quote it.
 - "blocking" is what the item is holding up. If it is null, say nothing about the item holding anything up.
   Only mention what is held up next to the item itself, not in the opening sentence.
-- If the items were asked for by different people, say who asked for each one ("me" if it is the sender).
+- If the items were asked for by different people, say who asked for each one in plain words, such as
+  "I asked for it" if it is the sender, or their name and "asked for it". Do not write "outstanding for me".
+  If the same person asked for everything, leave this out.
 - No placeholders such as "[name]", and no links, phone numbers or amounts of money.
 """
 
